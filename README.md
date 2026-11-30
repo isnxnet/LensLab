@@ -193,53 +193,6 @@ library with the app closed; retain SQLite WAL files if another connection is ac
 Photo shortcuts are disabled inside text/spin/combo inputs, preserving native text editing.
 Help → Keyboard shortcuts also lists them inside the app.
 
-## Testing and verification
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest -q --cov --cov-report=term-missing
-```
-
-The verified suite currently passes **207 tests with 98.27% core coverage**. Coverage is
-enforced at 85% over numerical, image I/O, editing, library, service and configuration modules;
-GUI code has separate pytest-qt workflow tests. Tests generate gradients, checkerboards,
-clipping, blur/noise and vignetting, and verify meaningful responses, EXIF/GPS, persistence,
-filters, duplicate indexing, source safety, cache invalidation, batch failures/cancellation,
-metadata policies, reports and GUI outputs. [VALIDATION.md](docs/VALIDATION.md) records the
-environment, source/package smoke checks, real RAW validation and limitations.
-
-```powershell
-$env:LENSLAB_HOME = "$PWD\.runtime\smoke"
-$env:QT_QPA_PLATFORM = 'offscreen' # omit for native Windows platform verification
-.\.venv\Scripts\python.exe main.py --smoke-test
-```
-
-The smoke mode opens the real window, waits for queued work, and analyzes the first imported
-photo when present. `scripts/capture_screenshots.py` creates labeled test targets and captures
-actual Qt widgets. Normal startup creates your own empty library. The lock file is the tested
-Windows/Python 3.12 environment, including development packages; portable installation uses
-the general requirement ranges.
-
-## Packaging
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
-```
-
-Or run the build steps directly after installing development requirements:
-
-```powershell
-.\.venv\Scripts\python.exe scripts\create_icon.py
-.\.venv\Scripts\python.exe scripts\collect_licenses.py
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm LensLab.spec
-```
-
-The result is `dist\LensLab\LensLab.exe` plus `_internal`. Build on the target OS; PyInstaller
-does not cross-compile. Assets, Qt plugins, RAW libraries and installed dependency notices
-are collected. Unused Qt WebEngine/PDF modules are excluded. Optional PyQtGraph OpenGL and
-SciPy hidden-import warnings can appear; validate the actual executable, not just the build
-exit code. Single-file packaging and code signing are not configured.
-
 Original code uses [MIT](LICENSE). Dependencies retain their own terms; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), particularly Qt/LibRaw LGPL distribution
 obligations. No third-party photographs or Windows fonts are bundled. The prior short README
