@@ -14,7 +14,7 @@ with no account, API key, or network connection required at runtime.
 
 ### 01 · Library
 
-[View the Library workspace ↗](docs/screenshots/library.png)
+![LensLab Library workspace showing the photo grid and library sidebar](docs/screenshots/library.png)
 
 Drop files or folders into LensLab to import them in place. Browse a grid or details
 view with adjustable thumbnails and a filmstrip. Search filenames, tags, notes, and
@@ -28,7 +28,9 @@ roots. Explicit relinking verifies SHA-256 before carrying over your organizatio
 
 ### 02 · Analyze & compare
 
-[View the Analyze workspace ↗](docs/screenshots/analysis.png) · *Generated test target*
+![LensLab Analyze workspace showing a generated mountain scene, RGB histogram, and technical measurements](docs/screenshots/analysis.png)
+
+*Generated test target.*
 
 Read RGB, luminance, hue, and saturation histograms on linear or logarithmic scales.
 Inspect clipping, zebras, false color, focus peaking, detail and noise maps, and
@@ -47,7 +49,7 @@ photo’s shape.
 
 ### 03 · Edit & review
 
-[View the Edit workspace ↗](docs/screenshots/editing.png)
+![LensLab Edit workspace showing a photo preview and non-destructive adjustment controls](docs/screenshots/editing.png)
 
 Adjust exposure, tones, color, and detail with individual resets, undo and redo, and
 saved presets you can apply to multiple photos. To crop, enable **Select crop on
