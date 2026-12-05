@@ -1,57 +1,20 @@
-# LensLab
+![LensLab. A private desktop studio for photography. Illustrated with a lens aperture.](docs/readme-masthead.svg)
 
-**A private desktop studio for photography.**
+[Workspaces](#workflow) · [Install](#install) · [Export](#export) · [Toolkit](#technical-reference)
+
+## 01 / About
 
 Organize your library, measure exposure and sharpness, compare frames, and make
 non-destructive edits. Your originals stay where they are. Everything runs locally,
 with no account, API key, or network connection required at runtime.
 
-[Install](#install) · [Workflow](#workflow) · [Export](#export) · [Technical reference](#technical-reference)
+<a name="workflow"></a>
 
-![LensLab’s Analyze workspace with a synthetic mountain scene, RGB histogram, and exposure and sharpness measurements](docs/screenshots/analysis.png)
+## 02 / Workspaces
 
-*The Analyze workspace showing a generated test target.*
-[Library view](docs/screenshots/library.png) · [Edit view](docs/screenshots/editing.png)
+### 01 · Library
 
-## Install
-
-Use 64-bit **Python 3.11 or newer**. Windows 11 with Python 3.12 is the verified setup.
-Run these commands from the repository root.
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py
-```
-
-After setup, you can double-click `Start-LensLab.bat`. If you have a built Windows
-distribution, run `dist\LensLab\LensLab.exe` and keep its directory together.
-The packaged app runs without a separate Python installation.
-
-<details>
-<summary>Launch options and macOS/Linux setup</summary>
-
-Open a specific library and import a folder at launch. The library and import paths
-are both optional.
-
-```powershell
-.\.venv\Scripts\python.exe main.py --library "D:\Photos\portfolio.sqlite" "D:\Photos\Session"
-```
-
-On macOS or Linux, use the virtual environment’s Python directly. Native interaction
-and packaging on these platforms are unverified. Linux may require Qt/XCB system libraries.
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python main.py
-```
-
-</details>
-
-## Workflow
-
-### Organize a library
+[View the Library workspace ↗](docs/screenshots/library.png)
 
 Drop files or folders into LensLab to import them in place. Browse a grid or details
 view with adjustable thumbnails and a filmstrip. Search filenames, tags, notes, and
@@ -63,7 +26,9 @@ Use **Refresh sources** after moving or changing files outside the app. It disco
 new files, flags missing originals, and recognizes byte-identical moves within known
 roots. Explicit relinking verifies SHA-256 before carrying over your organization.
 
-### Analyze and compare
+### 02 · Analyze & compare
+
+[View the Analyze workspace ↗](docs/screenshots/analysis.png) · *Generated test target*
 
 Read RGB, luminance, hue, and saturation histograms on linear or logarithmic scales.
 Inspect clipping, zebras, false color, focus peaking, detail and noise maps, and
@@ -80,7 +45,9 @@ Split, overlay, difference, and SSIM comparisons require alignment confirmation.
 Composite views require compatible aspect ratios. Side-by-side views preserve each
 photo’s shape.
 
-### Edit and review
+### 03 · Edit & review
+
+[View the Edit workspace ↗](docs/screenshots/editing.png)
 
 Adjust exposure, tones, color, and detail with individual resets, undo and redo, and
 saved presets you can apply to multiple photos. To crop, enable **Select crop on
@@ -123,7 +90,47 @@ list in the app under **Help → Keyboard shortcuts**.
 
 </details>
 
-## Export
+<a name="install"></a>
+
+## 03 / Install
+
+Use 64-bit **Python 3.11 or newer**. Windows 11 with Python 3.12 is the verified setup.
+Run these commands from the repository root.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+After setup, you can double-click `Start-LensLab.bat`. If you have a built Windows
+distribution, run `dist\LensLab\LensLab.exe` and keep its directory together.
+The packaged app runs without a separate Python installation.
+
+<details>
+<summary>Launch options and macOS/Linux setup</summary>
+
+Open a specific library and import a folder at launch. The library and import paths
+are both optional.
+
+```powershell
+.\.venv\Scripts\python.exe main.py --library "D:\Photos\portfolio.sqlite" "D:\Photos\Session"
+```
+
+On macOS or Linux, use the virtual environment’s Python directly. Native interaction
+and packaging on these platforms are unverified. Linux may require Qt/XCB system libraries.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+</details>
+
+<a name="export"></a>
+
+## 04 / Export
 
 | Media | Formats and options |
 | --- | --- |
@@ -148,7 +155,11 @@ moves require confirmation. Moves create and verify the destination before remov
 old path. File operations have no filesystem undo journal or permanent-delete command.
 Clearing caches leaves source files intact.
 
-## Technical reference
+<a name="technical-reference"></a>
+
+## 05 / Toolkit
+
+`Python` `PySide6` `OpenCV` `NumPy` `SQLite`
 
 [Measurements and algorithms](docs/ALGORITHMS.md) · [Validation record](docs/VALIDATION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 

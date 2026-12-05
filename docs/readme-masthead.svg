@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="396" viewBox="0 0 1200 396" role="img" aria-labelledby="title description">
+  <title id="title">LensLab</title>
+  <desc id="description">An ivory editorial masthead for a private desktop photography studio, illustrated with a six-blade lens aperture.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 0 24 V 0 H 24" fill="none" stroke="#183A30" stroke-opacity=".11"/>
+    </pattern>
+    <path id="blade-edge" d="M 0 -36 L -62 -72"/>
+    <circle id="blade-joint" cx="-62" cy="-72" r="4"/>
+  </defs>
+
+  <rect width="1200" height="396" fill="#F5F3EB"/>
+
+  <g stroke="#6F947D" stroke-opacity=".7">
+    <path d="M 54 59 H 1146 M 54 338 H 1146"/>
+  </g>
+  <g fill="#183A30" font-family="Consolas, 'Liberation Mono', monospace" font-size="15" letter-spacing="2.6">
+    <text x="54" y="43">PHOTOGRAPHY STUDIO</text>
+    <text x="1146" y="43" text-anchor="end">OFFLINE DESKTOP</text>
+    <text x="54" y="367">LIBRARY × ANALYSIS</text>
+    <text x="1146" y="367" text-anchor="end">FIG. 01 — LENS APERTURE</text>
+  </g>
+
+  <text x="48" y="194" fill="#183A30" font-family="Georgia, 'Liberation Serif', 'Times New Roman', serif" font-size="112" font-weight="bold" letter-spacing="-5">LensLab<tspan fill="#6F947D">.</tspan></text>
+  <text x="58" y="242" fill="#183A30" font-family="'Segoe UI', Arial, sans-serif" font-size="25">A private desktop studio for photography</text>
+  <text x="58" y="291" fill="#58695E" font-family="'Segoe UI', Arial, sans-serif" font-size="18">Organize, measure, compare, and edit</text>
+
+  <rect x="827" y="79" width="319" height="239" fill="url(#grid)"/>
+  <g transform="translate(986 198)">
+    <g fill="none" stroke="#6F947D">
+      <path d="M -142 0 H 142 M 0 -111 V 111" stroke-dasharray="2 5"/>
+      <circle r="108" stroke-dasharray="2 5"/>
+      <circle r="95" stroke-opacity=".8"/>
+      <circle r="73" stroke-opacity=".55"/>
+      <circle r="53" stroke-opacity=".45"/>
+    </g>
+    <path d="M 0 -36 L 31.2 -18 V 18 L 0 36 L -31.2 18 V -18 Z" fill="#183A30"/>
+    <g fill="none" stroke="#183A30" stroke-width="1.4">
+      <use href="#blade-edge"/>
+      <use href="#blade-edge" transform="rotate(60)"/>
+      <use href="#blade-edge" transform="rotate(120)"/>
+      <use href="#blade-edge" transform="rotate(180)"/>
+      <use href="#blade-edge" transform="rotate(240)"/>
+      <use href="#blade-edge" transform="rotate(300)"/>
+    </g>
+    <g fill="#F5F3EB" stroke="#183A30" stroke-width="1.2">
+      <use href="#blade-joint"/>
+      <use href="#blade-joint" transform="rotate(60)"/>
+      <use href="#blade-joint" transform="rotate(120)"/>
+      <use href="#blade-joint" transform="rotate(180)"/>
+      <use href="#blade-joint" transform="rotate(240)"/>
+      <use href="#blade-joint" transform="rotate(300)"/>
+    </g>
+    <circle r="5" fill="#F5F3EB"/>
+  </g>
+</svg>
