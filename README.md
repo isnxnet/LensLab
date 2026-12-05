@@ -1,21 +1,22 @@
 # LensLab
 
-**A private, native photography analysis and management studio.** Import a referenced
-photo library, inspect technical characteristics, compare shots, organize a selection,
-make non-destructive adjustments, and export photographs or measured reports.
+**A private desktop studio for photography.**
 
-Python + PySide6, with local OpenCV/NumPy processing and SQLite persistence. No accounts,
-API keys, paid services, network connection or external AI models are used at runtime.
+Organize your library, measure exposure and sharpness, compare frames, and make
+non-destructive edits. Your originals stay where they are. Everything runs locally,
+with no account, API key, or network connection required at runtime.
 
-![LensLab analysis workspace](docs/screenshots/analysis.png)
+[Install](#install) · [Workflow](#workflow) · [Export](#export) · [Technical reference](#technical-reference)
 
-Actual application screenshot showing a labeled, procedurally generated test target.
-It is not a mockup or a third-party photograph. More screenshots:
-[Library](docs/screenshots/library.png) · [Editing](docs/screenshots/editing.png).
+![LensLab’s Analyze workspace with a synthetic mountain scene, RGB histogram, and exposure and sharpness measurements](docs/screenshots/analysis.png)
 
-## Install and launch
+*The Analyze workspace showing a generated test target.*
+[Library view](docs/screenshots/library.png) · [Edit view](docs/screenshots/editing.png)
 
-Use 64-bit **Python 3.11 or newer**. Windows 11 / Python 3.12 is the verified environment.
+## Install
+
+Use 64-bit **Python 3.11 or newer**. Windows 11 with Python 3.12 is the verified setup.
+Run these commands from the repository root.
 
 ```powershell
 py -3 -m venv .venv
@@ -23,179 +24,189 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-Where `python` is configured, the equivalent is:
+After setup, you can double-click `Start-LensLab.bat`. If you have a built Windows
+distribution, run `dist\LensLab\LensLab.exe` and keep its directory together.
+The packaged app runs without a separate Python installation.
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS / Linux: source .venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
+<details>
+<summary>Launch options and macOS/Linux setup</summary>
 
-Windows users can subsequently double-click `Start-LensLab.bat`. A built directory
-distribution runs from `dist\LensLab\LensLab.exe` without a separate Python installation;
-keep the entire directory together. Open a library or import paths on launch:
+Open a specific library and import a folder at launch. The library and import paths
+are both optional.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --library "D:\Photos\portfolio.sqlite" "D:\Photos\Session"
 ```
 
-The source also targets macOS/Linux, but native interaction and packaging there have
-not been validated. Linux may require distribution-provided Qt/XCB system libraries.
-RAW camera support depends on the installed LibRaw version.
+On macOS or Linux, use the virtual environment’s Python directly. Native interaction
+and packaging on these platforms are unverified. Linux may require Qt/XCB system libraries.
 
-## Photography workflow
-
-1. **Library:** import files or recursive folders, or drop local paths into the window.
-   Originals stay in place. Use grid/details, adjustable thumbnails, Ctrl/Shift selection,
-   search, sorting and filters. Search matches filenames, tags, notes and metadata.
-2. **Organize:** rate 0–5, favorite, accept/reject/review, and save tags/private notes.
-   Ratings, favorites and flags apply to selected photos; tags/notes apply to the current
-   photo. Create virtual albums from the sidebar and add members from the Photo menu.
-3. **Analyze:** inspect RGB/luminance/hue/saturation histograms, linear/log counts,
-   clipping, zebras, false color, focus peaking, sharpness/noise maps and experimental
-   fringing. Metric tooltips explain interpretation. Hover to sample RGB/HEX; click
-   the status sample or a palette swatch to copy HEX.
-4. Drag an **ROI** to measure a full-source crop. Global cached results stay intact.
-   Reselect a photo or run Analyze selection to restore global measurements. Optional
-   full-resolution analysis uses more memory; standardized previews are the default.
-5. **Compare:** select up to four photos. Use synchronized zoom/pan, two/four views,
-   corresponding ROIs, or one photo's before/after recipe. Confirm alignment for split,
-   opacity overlay, difference and SSIM. Incompatible aspect ratios are refused for
-   composites; side-by-side views preserve each source's shape.
-6. **Edit:** adjust exposure/tones/color/detail with individual resets, undo/redo,
-   rotation/flips and presets. To crop, enable Select crop on original, drag, then Apply
-   crop. Presets can be applied to multiple selected photos. Export renders full sources.
-7. **Tools:** review exact/perceptual duplicates and bursts, inspect suggested candidates,
-   and manually select what to retain or move. Conversion, rename previews, verified
-   review-folder moves, contact sheets, crops/channels/RAW previews and reports are wired.
-   Nothing is automatically rejected or deleted.
-8. **Statistics:** explore filtered distributions, settings usage, storage, aperture/detail
-   and ISO/noise relationships. Library filters include dates, camera, lens, album, rating,
-   ISO, focal length, file type and detected issue. Export CSV or interactive charts as PNG.
-
-Use **Refresh sources** after external changes. Refresh discovers new files, flags missing
-sources, and recognizes byte-identical renamed/moved files found under known roots. Explicit
-relinking verifies SHA-256 before retaining a missing photo's organization. The latest library,
-window size, main panel widths, sidebar preference and settings persist between sessions.
-
-## Implemented capabilities
-
-| Workspace | Features |
-| --- | --- |
-| Library | Referenced-file SQLite library, incremental recursive import, drag/drop, lazy cached thumbnails, grid/details, filmstrip, multi-selection, ratings/favorites/flags, tags/notes, virtual albums, search/filtering |
-| Viewer | EXIF orientation, wheel zoom, drag pan, fit/100%/preset zoom, full-source loading on demand, full-screen previous/next, preview rotation, double-click zoom, pixel sampling, thirds/golden/grid/crosshair |
-| Analysis | RGB/luminance clipping and percentiles, Laplacian/Tenengrad/Canny/local/FFT detail, configurable regional grid, robust flat-region luma/chroma noise with confidence, HSV/palette/colorfulness, explainable weighted technical score |
-| Compare | Two/four views, synchronized viewing, before/after, split/overlay/difference, metadata/measurement table, SSIM with alignment acknowledgement, corresponding ROIs |
-| Edit | Exposure, brightness, contrast, highlights/shadows, saturation/vibrance/gamma, visual temperature/tint, unsharp masking, basic Lab noise smoothing, grayscale, crop, rotation/flips, undo/redo, saved/batch presets |
-| Tools | Indexed pHash groups, SHA-256 exact duplicates, bursts and manual review; confirmed rename/move, contact sheets, extraction, reports, source relinking, storage/cache inspection |
-| Statistics & lab | Filtered interactive distributions and CSV/PNG export; controlled aperture/ISO/focal-length series, consistent ROI, uniform-target vignetting and experimental fringing |
-| Settings | Dark/light, accent, folders, thumbnail/cache limits, resolution/grid/palette/noise confidence, clipping, quality weights, RAW preview preference, coordinate units and export quality |
-
-## Formats, exports and privacy
-
-- Raster input: JPEG/JPG, PNG, TIFF/TIF, BMP, WebP, including grayscale and transparency.
-- RAW input: ARW, CR2, CR3, NEF, RAF and DNG **when LibRaw supports that camera/file**.
-  Browsing prefers embedded JPEG/bitmap previews; detailed analysis/export demosaics a
-  rendered RGB image. The analyzed representation is labeled.
-- Photo output: JPEG, PNG, TIFF, WebP, always **8-bit sRGB**. Configure JPEG/WebP quality,
-  resize by width/height/percentage/maximum dimension, filename suffix, metadata policy,
-  additional EXIF fields to remove, and text/image watermarks.
-- Metadata: JSON/CSV/TXT. Numerical analysis: JSON/CSV. Palette: JSON/CSV.
-- Reports: self-contained HTML with preview, histogram, metadata, palette and detail map;
-  raster PDF with preview, histogram, measurements, notes and limitations. Contact sheets
-  support multi-page PDF or numbered PNG/JPEG pages.
-
-Exports protect originals, refuse unexpected collisions and publish complete files atomically.
-Cancellation retains completed outputs. Source renames/moves require confirmation. Moves
-exclusively create and verify the destination before removing the old path. A permanent-delete
-feature and filesystem undo journal are not implemented.
-
-Metadata is removed by default. Preserving GPS requires confirmation. HTML/PDF reports omit
-GPS/source paths, while numerical JSON includes available metadata and local paths: inspect it
-before sharing. Exported reports include private notes. Arbitrary maker notes, XMP/IPTC and RAW
-EXIF unreadable by Pillow are not round-tripped. Clearing caches never removes source files.
-
-## Scientific limits and remaining work
-
-[ALGORITHMS.md](docs/ALGORITHMS.md) documents every formula, threshold, quality weight,
-color conversion, confidence heuristic and experimental procedure. The technical score is
-a configurable review aid, not artistic quality. Dark/bright scenes and smooth subjects
-can intentionally trigger suggestions. Noise estimates may be unavailable or confuse fine
-stochastic texture with noise; confidence is not a calibrated probability.
-
-Incomplete or experimental capabilities are explicit:
-
-- Sensor-linear RAW noise/dynamic range, high-bit-depth/wide-gamut editing and alpha-preserving
-  export are not implemented. Tagged profiles are converted when readable; alpha composites
-  over gray. Floating/high-bit-depth sources are reduced to display code values.
-- Calibrated checkerboard distortion, reliable motion-versus-defocus classification,
-  automatic image registration, and a vectorscope are not implemented.
-- Vignetting requires an evenly illuminated uniform target. Fringing is an experimental
-  candidate overlay. Aperture/ISO/lens relationships require controlled conditions and
-  do not establish causation across unrelated scenes.
-- Filesystem watching, discovery of moved files outside imported roots, hierarchical
-  collections and paginated very-large-library views remain on the roadmap.
-- Editing and comparison ROIs use scaled previews. Export and Analyze ROIs use full sources.
-  Spatial filter radii remain pixel based, so sharpening/smoothing can look different at export
-  resolution. Default standardized and full-resolution measurements should not be mixed casually.
-- Cancellation occurs between files/stages; a native decode/filter already running cannot be
-  interrupted safely. All row metadata is in memory, while decoded images/icons are bounded.
-  No performance benchmarks are claimed.
-- Real RAW validation covers a Canon CR2 fixture, not every listed camera/format.
-  Non-Windows native interaction and packaged releases have not been tested.
-
-## Architecture and local storage
-
-```text
-main.py                    source entry point
-lenslab/app.py             Qt startup, CLI, logging, smoke verification
-lenslab/config.py          persisted settings and platform directories
-lenslab/core/              image/RAW/EXIF I/O, atomic files, cache, worker pool
-lenslab/analysis/          independent numerical measurements and diagnostics
-lenslab/library/           SQLite schema, repository, models, background scanner
-lenslab/editing/           adjustment recipes and bounded undo/redo
-lenslab/services/          caching, exports, batches, duplicates, statistics, reports
-lenslab/ui/views/          seven native workspaces
-lenslab/ui/widgets/        viewer, lazy photo model/delegate, inspector
-lenslab/ui/controllers/    workflow/output/experiment coordination
-lenslab/ui/dialogs/        filters, export, full-screen, duplicate review
-tests/                     synthetic, persistence, safety, adapter and GUI tests
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
-Qt workers handle scanning, decoding, thumbnails, analysis and batches. Main-thread callbacks
-update widgets; generation guards discard obsolete results. SQLite uses WAL, foreign keys,
-parameterized queries and a connection per transaction. Cache keys account for source path,
-size, nanosecond mtime, settings and algorithm version. Disk thumbnails have a size budget and
-the in-memory icon cache is bounded. Edit recipes are separate from originals.
+</details>
 
-Platformdirs selects user-writable data/cache directories, normally `%LOCALAPPDATA%\LensLab`
-on Windows. The default library, settings and rotating logs live there. `LENSLAB_HOME` overrides
-the data root and places its cache underneath it for isolated/portable testing. Back up a
-library with the app closed; retain SQLite WAL files if another connection is active.
+## Workflow
 
-## Keyboard shortcuts
+### Organize a library
 
-| Shortcut | Action |
+Drop files or folders into LensLab to import them in place. Browse a grid or details
+view with adjustable thumbnails and a filmstrip. Search filenames, tags, notes, and
+metadata. Filter by date, camera, lens, album, rating, ISO, focal length, file type,
+or detected issue. Rate, favorite, or flag a selection in bulk. Add tags and private
+notes to the current photo, and group photos in virtual albums from the Photo menu.
+
+Use **Refresh sources** after moving or changing files outside the app. It discovers
+new files, flags missing originals, and recognizes byte-identical moves within known
+roots. Explicit relinking verifies SHA-256 before carrying over your organization.
+
+### Analyze and compare
+
+Read RGB, luminance, hue, and saturation histograms on linear or logarithmic scales.
+Inspect clipping, zebras, false color, focus peaking, detail and noise maps, and
+experimental fringing. Hover to sample RGB or HEX. Click the status sample or a
+palette swatch to copy HEX.
+
+Drag a region of interest (ROI) to measure a full-source crop. Reselect the photo or
+choose **Analyze selection** to restore global measurements. Analysis uses standardized
+previews by default, with an optional full-resolution pass that uses more memory.
+
+Compare up to four photos with synchronized zoom and pan, matching regions of interest,
+and a metadata and measurements table. View a single photo before and after editing.
+Split, overlay, difference, and SSIM comparisons require alignment confirmation.
+Composite views require compatible aspect ratios. Side-by-side views preserve each
+photo’s shape.
+
+### Edit and review
+
+Adjust exposure, tones, color, and detail with individual resets, undo and redo, and
+saved presets you can apply to multiple photos. To crop, enable **Select crop on
+original**, drag a region, then choose **Apply crop**. Rotation and flips are saved
+with the edit recipe. Export renders from the full source.
+
+Use **Tools** to review exact and perceptual duplicates, group bursts, convert files,
+preview renames, move selected photos to a review folder, and extract crops, channels,
+or RAW previews. You choose which photos to keep or move.
+
+Use **Statistics** to explore filtered distributions, settings usage, storage, and
+relationships such as aperture versus detail or ISO versus noise. Export charts as
+PNG and the underlying data as CSV.
+
+<details>
+<summary>Viewer, settings, and keyboard shortcuts</summary>
+
+The viewer supports EXIF orientation, full-source loading on demand, preset zoom,
+drag-to-pan, preview rotation, and thirds, golden-ratio, grid, and crosshair guides.
+Double-click to zoom. Settings cover themes, accents, folders, cache limits, analysis
+thresholds, grid and palette sizes, RAW preview preferences, coordinate units, and
+export quality. LensLab remembers the last library, window size, panel widths, and
+sidebar preference.
+
+| Keys | Action |
 | --- | --- |
-| Ctrl+O / Ctrl+Shift+O | Import files / folder |
-| Ctrl+F / Ctrl+A | Search / select all |
-| Left / Right | Previous / next photo |
-| Space / Escape | Full-screen preview / close it |
-| F / Z | Fit / toggle 100% |
-| 0–5 | Rating |
-| P / X | Accept / reject |
-| C / H | Compare / histogram |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / redo adjustment |
-| Ctrl+E | Export copies |
+| `Ctrl+O` / `Ctrl+Shift+O` | Import files / folder |
+| `Ctrl+F` / `Ctrl+A` | Search / select all |
+| `←` / `→` | Previous / next photo |
+| `Space` / `Esc` | Open / close full-screen preview |
+| `F` / `Z` | Fit / toggle 100% zoom |
+| `0`–`5` | Set rating |
+| `P` / `X` | Accept / reject |
+| `C` / `H` | Compare / histogram |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo adjustment |
+| `Ctrl+E` | Export copies |
 
-Photo shortcuts are disabled inside text/spin/combo inputs, preserving native text editing.
-Help → Keyboard shortcuts also lists them inside the app.
+Photo shortcuts are disabled in text fields, spin boxes, and combo boxes. Find the
+list in the app under **Help → Keyboard shortcuts**.
 
-Original code uses [MIT](LICENSE). Dependencies retain their own terms; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), particularly Qt/LibRaw LGPL distribution
-obligations. No third-party photographs or Windows fonts are bundled. The prior short README
-is preserved in [docs/ORIGINAL_README.md](docs/ORIGINAL_README.md); pre-existing source-file
-deletions were left alone. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) tracks the work
-and explicitly deferred features.
+</details>
+
+## Export
+
+| Media | Formats and options |
+| --- | --- |
+| Import | JPEG, PNG, TIFF, BMP, and WebP, including grayscale and transparency. RAW support for ARW, CR2, CR3, NEF, RAF, and DNG depends on LibRaw support for the camera and file. |
+| Photos | JPEG, PNG, TIFF, and WebP in 8-bit sRGB. Set quality for JPEG/WebP, resize by width, height, percentage, or maximum dimension, and add a filename suffix or text/image watermark. |
+| Data | Metadata in JSON, CSV, or TXT. Measurements and palettes in JSON or CSV. |
+| Reports | Self-contained HTML with preview, histogram, metadata, palette, and detail map. Raster PDF with preview, histogram, measurements, notes, and limitations. |
+| Contact sheets | Multipage PDF or numbered PNG/JPEG pages. |
+
+RAW browsing prefers embedded previews. Detailed analysis and export demosaic the
+source to rendered RGB, and the Analyze workspace labels the representation in use.
+
+**Before sharing.** Photo exports strip metadata by default. You can choose what to
+keep and remove specific EXIF fields. Keeping GPS requires confirmation. HTML and PDF
+reports omit GPS and source paths and can include private notes. Numerical JSON
+can contain local paths and metadata. Maker notes, XMP/IPTC, and RAW EXIF unreadable
+by Pillow may be lost on export.
+
+Exports protect originals, refuse unexpected filename collisions, and publish each
+completed file atomically. Cancelling keeps files already exported. Source renames and
+moves require confirmation. Moves create and verify the destination before removing the
+old path. File operations have no filesystem undo journal or permanent-delete command.
+Clearing caches leaves source files intact.
+
+## Technical reference
+
+[Measurements and algorithms](docs/ALGORITHMS.md) · [Validation record](docs/VALIDATION.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+<details>
+<summary>Measurement limits</summary>
+
+- The configurable technical score helps review exposure, detail, and noise. Metric
+  tooltips explain how to interpret individual measurements. Intentional dark or bright
+  scenes and smooth subjects can trigger suggestions. Noise estimates may be unavailable
+  or mistake fine texture for noise. Confidence scores are heuristic.
+- Vignetting needs an evenly lit uniform target. Fringing is an experimental overlay.
+  Use controlled aperture, ISO, or focal-length series with consistent regions of
+  interest to interpret differences. LensLab has no calibrated checkerboard distortion,
+  reliable motion-versus-defocus classification, automatic registration, or vectorscope.
+- Tagged color profiles are converted when readable. Alpha is composited over gray,
+  and floating-point or high-bit-depth input is reduced to display code values.
+  Sensor-linear RAW noise and dynamic range, wide-gamut or high-bit-depth editing,
+  and alpha-preserving export are outside the current implementation.
+- Editing and comparison use scaled previews. Export and Analyze ROIs use full sources.
+  Sharpening and smoothing use pixel-based radii, so they can look different at export
+  resolution. Compare analysis results measured at the same resolution.
+- Library rows are held in memory, while decoded images and icons are bounded.
+  Cancellation takes effect between files or stages. Filesystem watching, finding
+  moved files outside imported roots, hierarchical collections, and pagination for
+  very large libraries remain future work.
+
+</details>
+
+<details>
+<summary>Architecture and local storage</summary>
+
+LensLab is built with Python and PySide6, uses OpenCV and NumPy for local image
+processing, and stores library data and edit recipes in SQLite. Runtime processing
+requires no external AI models or paid services.
+
+| Path | Responsibility |
+| --- | --- |
+| `main.py`, `lenslab/app.py`, `lenslab/config.py` | Entry point, Qt startup, CLI, logging, smoke verification, and settings |
+| `lenslab/core/`, `lenslab/analysis/` | Image/RAW/EXIF I/O, atomic files, caching, workers, and numerical analysis |
+| `lenslab/library/`, `lenslab/editing/` | SQLite schema and repository, background import, edit recipes, and bounded undo/redo |
+| `lenslab/services/` | Analysis caching, exports, batches, duplicate detection, statistics, and reports |
+| `lenslab/ui/`, `tests/` | Native views, widgets, controllers, dialogs, and test coverage across the app |
+
+Qt workers handle scans, decoding, thumbnails, analysis, and batches. Main-thread
+callbacks update widgets, and generation guards discard stale results. SQLite uses
+WAL, foreign keys, parameterized queries, and a connection per transaction. Cache
+keys include source path, size, nanosecond modification time, settings, and algorithm
+version. Disk thumbnails and in-memory icons have their own limits.
+
+The default library, settings, and rotating logs live in the platform’s user data
+directory, normally `%LOCALAPPDATA%\LensLab` on Windows. Set `LENSLAB_HOME` to use a
+different data root with its own cache. Back up the library with the app closed.
+If another connection is active, retain the SQLite WAL files.
+
+</details>
+
+---
+
+LensLab is distributed under the [MIT license](LICENSE). Dependencies retain their
+own terms, including Qt and LibRaw LGPL obligations. The repository includes the
+[original README](docs/ORIGINAL_README.md) for reference.
