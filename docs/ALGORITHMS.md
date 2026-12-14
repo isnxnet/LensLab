@@ -1,5 +1,9 @@
 # Measurements and interpretation
 
+This page covers the photographic Analyze, Compare, Tools and Edit workflows.
+For the float32 Studio, Optical Lab, Sensor and Experiments workspaces see the
+[measurement protocols](PROTOCOLS.md), also available under Help.
+
 All analysis is local. Algorithms take NumPy arrays independently of Qt. Results include
 algorithm version, actual analysis dimensions, original dimensions and representation.
 The default maximum analysis dimension is 1600 pixels; smaller images are not enlarged.
@@ -13,9 +17,9 @@ converted through LittleCMS to sRGB; invalid profiles fall back to an RGB conver
 Untyped RGB is treated as sRGB. Transparency is composited over RGB (128,128,128).
 Grayscale is expanded to RGB. Single-channel 16-bit images are divided by 257 with no
 per-image auto contrast; Pillow may already reduce multi-channel high-bit-depth TIFFs
-when decoding. Floating-point images are clipped to display code range 0–255. HDR,
-wide-gamut editing, transparency-preserving export and a 16-bit editing pipeline are
-not implemented. Export always writes an sRGB ICC profile and 8-bit channels.
+when decoding. Floating-point images are clipped to display code range 0–255.
+Standard recipe export writes an sRGB ICC profile and 8-bit channels. Studio
+has a separate high-precision processing and rendering path.
 
 rawpy reads ARW, CR2, CR3, NEF, RAF and DNG when supported by its installed LibRaw/camera
 version. Browsing uses an embedded JPEG/bitmap when available, with camera or embedded
@@ -126,7 +130,7 @@ Suggestions rank analyzed group members by the configured score; unavailable sco
 are not manufactured.
 
 SSIM uses 11×11 Gaussian local statistics (sigma 1.5), C1=(.01*255)², C2=(.03*255)²,
-on Y. Difference/SSIM require user-confirmed alignment and aspect ratios within 0.02;
+on Y. Difference/SSIM require automatic or user-confirmed alignment and aspect ratios within 0.02;
 the second preview is resized to the first, at most 1600 px. No automatic registration
 or perspective correction is performed. Corresponding ROIs use normalized coordinates
 in previews; Analyze ROIs instead load the full source before standardizing the crop.
@@ -135,8 +139,8 @@ Vignetting compares mean center (normalized radial distance <.15) and corners (>
 and ten radial annuli. Falloff is a **display-code percentage**, not exposure stops.
 Use an evenly illuminated uniform target. The experimental fringing overlay marks
 magenta/cyan pixels near Canny edges and can flag naturally colored subjects. It is
-not a calibrated chromatic-aberration estimate. Checkerboard distortion calibration
-is deferred.
+not a calibrated chromatic-aberration estimate. Optical Lab provides separate
+checkerboard calibration and projected color displacement measurements.
 
 ## Editing, exports and reports
 

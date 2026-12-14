@@ -27,6 +27,7 @@ from lenslab.library.scanner import import_paths
 from lenslab.services.analysis_service import analyze_batch
 from lenslab.ui.main_window import MainWindow
 from lenslab.ui.themes import apply_theme
+from lenslab.services.experiments import measure
 
 
 def make_targets(folder: Path):
@@ -58,26 +59,80 @@ def make_targets(folder: Path):
             values = np.clip(values.astype(float) * 1.6, 0, 255).astype(np.uint8)
         exif = Image.Exif()
         exif[271], exif[272] = "LensLab", "Synthetic test camera"
-        exif[34665] = {36867: f"2026:01:15 08:32:0{index}", 34855: iso, 33437: aperture, 33434: 1 / 250, 37386: 35.0, 42036: "Controlled target · 35 mm"}
+        exif[34665] = {36867: f"2026:01:15 08:32:0{index}", 34855: iso, 33437: aperture, 33434: 1 / 250, 37386: 35.0, 42036: "Controlled target / 35 mm"}
         Image.fromarray(values).save(folder / f"{index + 1:02d}-{name}.jpg", quality=95, exif=exif)
 
 
-def wait_until(app, predicate, timeout=20000):
+def wait_until(app, predicate, timeout=60000):
     loop = QEventLoop()
     timer = QTimer()
-    timer.timeout.connect(lambda: loop.quit() if predicate() else None)
+    # A batched grid may schedule thumbnails during the next paint event.
+    quiet_ticks = 0
+    def poll():
+        nonlocal quiet_ticks
+        quiet_ticks = quiet_ticks + 1 if predicate() else 0
+        if quiet_ticks >= 5:
+            loop.quit()
+    timer.timeout.connect(poll)
     timer.start(30)
     QTimer.singleShot(timeout, loop.quit)
     loop.exec()
     timer.stop()
-    if not predicate():
+    if quiet_ticks < 5:
         raise RuntimeError("Screenshot operation did not settle.")
+
+
+def lab_screenshots(app, window, target):
+    from scipy.special import ndtr
+    root = ROOT / ".runtime" / "laboratory-targets"
+    root.mkdir(exist_ok=True)
+    y, x = np.indices((320, 400))
+    rng = np.random.default_rng(541)
+    frames = []
+    for i, level in enumerate([2, 2.8, 4, 5.6, 8, 11, 16]):
+        for j in range(4):
+            sigma = .9 + .15*abs(3-i)**1.6 + rng.normal(0,.06)
+            a = .12 + .7*ndtr((x-.092*y-185)/sigma)
+            path = root / f"synthetic-edge-{i+1}-{j+1}.png"
+            cv2.imwrite(str(path), np.rint(a*65535).astype(np.uint16))
+            frames.append(dict(path=str(path),manual=level))
+    sensor = []
+    response = rng.normal(1,.012,(120,160))
+    for t in [1,2,3,4,6,8,10]:
+        for role in ["dark","flat"]:
+            for i in range(4):
+                a = 256 + .4*t + rng.normal(0,3,response.shape)
+                if role == "flat":
+                    a += .6*rng.poisson(400*t*response)
+                a[58,24] += 80
+                path = root / f"synthetic-{role}-{t}-{i}.png"
+                cv2.imwrite(str(path), np.rint(a).astype(np.uint16))
+                sensor.append(dict(path=str(path),role=role,seconds=t))
+    window.nav.setCurrentIndex(4)
+    wait_until(app, lambda: not window.tasks.workers)
+    window.grab().save(str(target/"studio.png"))
+    for i, (inputs, config, name, note) in enumerate([
+        (frames[12:13],dict(test="Slanted edge + lateral CA",pitch=0,linear=True,rows=6,cols=9),
+            "Synthetic edge", "Simulated Gaussian blur. Linear 16-bit target."),
+        (sensor,dict(channel="Mono",black=256,white=4095),
+            "Synthetic photon transfer", "Simulated darks and flats. Four independent draws per level."),
+        (frames,dict(x="Manual", y="MTF50 (cy/px)",fit="Quadratic",linear=True),
+            "Synthetic aperture series", "Simulated f-number sweep. Four independent blur draws per level.")]):
+        window.nav.setCurrentIndex(5+i)
+        lab = window.labs[i]
+        record = measure(lab.kind, inputs, config, TaskContext())
+        key = window.repository.save_measurement(record, name, note)
+        lab.reset(key)
+        wait_until(app, lambda: not window.tasks.workers)
+        app.processEvents()
+        window.grab().save(str(target/["optics.png","sensor.png","experiments.png"][i]))
 
 
 def main():
     folder = ROOT / ".runtime" / "synthetic-targets"
     make_targets(folder)
-    repo = Repository(ROOT / ".runtime" / "screenshots" / "screenshot-library.sqlite")
+    import tempfile
+    repo = Repository(Path(tempfile.mkdtemp(dir=ROOT/".runtime")) / "Field studies.sqlite")
     import_paths(repo, [folder], TaskContext())
     analyze_batch(repo, repo.query(), Settings().analysis_options(), TaskContext())
     for index, photo in enumerate(repo.query()):
@@ -99,6 +154,7 @@ def main():
     window.nav.setCurrentIndex(3)
     wait_until(app, lambda: not window.tasks.workers and not window.thumbnails.workers)
     window.grab().save(str(target / "editing.png"))
+    lab_screenshots(app, window, target)
     window.close()
     print("Captured actual native Qt screenshots with labeled synthetic imagery.")
 

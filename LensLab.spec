@@ -1,6 +1,6 @@
 # Build on the target operating system. This specification produces a directory bundle.
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_data_files
 
 root = Path(SPECPATH)
 license_dir = root / "build" / "licenses"
@@ -13,7 +13,9 @@ a = Analysis(
     binaries=collect_dynamic_libs("rawpy"),
     datas=[(str(root / "assets"), "assets"), (str(root / "LICENSE"), "."),
            (str(root / "THIRD_PARTY_NOTICES.md"), "."),
-           (str(root / "docs" / "ALGORITHMS.md"), "docs"), (str(license_dir), "licenses")],
+           (str(root / "docs" / "ALGORITHMS.md"), "docs"),
+           (str(root / "docs" / "PROTOCOLS.md"), "docs"),
+           (str(license_dir), "licenses")] + collect_data_files("pyqtgraph", includes=["colors/maps/*.csv"]),
     hiddenimports=["scipy.fftpack", "PIL.ImageCms", "pyqtgraph.exporters"],
     excludes=["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
               "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtQml", "PySide6.QtQuick",

@@ -36,8 +36,9 @@ class WorkflowController:
 
     def find_duplicates(self, mode):
         w = self.window
-        photos = list(w.model.photos)
-        if not photos:
+        from dataclasses import replace
+        repository, filters = w.repository, replace(w.filters)
+        if not w.model.photos:
             return
         threshold = 6
         if mode == "duplicates_near":
@@ -46,6 +47,7 @@ class WorkflowController:
                 return
         title = "Burst groups" if mode == "bursts" else "Exact duplicate files" if mode == "duplicates_exact" else "Similar photographs"
         def work(ctx):
+            photos = repository.query(filters)
             return burst_groups(photos) if mode == "bursts" else duplicate_groups(photos, threshold, exact=mode == "duplicates_exact", context=ctx)
         def done(groups):
             if not groups:

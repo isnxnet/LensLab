@@ -25,10 +25,12 @@ class PhotoModel(QAbstractTableModel):
         self.icons: OrderedDict[str, QIcon] = OrderedDict()
         self.pending: set[str] = set()
         self.failed: set[str] = set()
+        self.token_rows = {}
 
     def set_photos(self, photos: list[Photo]):
         self.beginResetModel()
         self.photos = photos
+        self.token_rows = {f"{p.path}:{p.mtime_ns}": i for i, p in enumerate(photos)}
         self.failed.clear()
         self.endResetModel()
 
@@ -85,9 +87,9 @@ class PhotoModel(QAbstractTableModel):
         self._changed_token(token)
 
     def _changed_token(self, token: str):
-        for row, photo in enumerate(self.photos):
-            if f"{photo.path}:{photo.mtime_ns}" == token:
-                self.dataChanged.emit(self.index(row, 0), self.index(row, 0), [Qt.ItemDataRole.DecorationRole])
+        row = self.token_rows.get(token)
+        if row is not None:
+            self.dataChanged.emit(self.index(row, 0), self.index(row, 0), [Qt.ItemDataRole.DecorationRole])
 
 
 class PhotoDelegate(QStyledItemDelegate):
@@ -105,8 +107,8 @@ class PhotoDelegate(QStyledItemDelegate):
         painter.save()
         rect = option.rect.adjusted(5, 5, -5, -5)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        painter.setPen(QColor("#6baaff") if selected else QColor("#303947"))
-        painter.setBrush(QColor("#29394f") if selected else option.palette.base())
+        painter.setPen(option.palette.highlight().color() if selected else option.palette.alternateBase().color())
+        painter.setBrush(option.palette.alternateBase() if selected else option.palette.base())
         painter.drawRoundedRect(rect, 5, 5)
         image_rect = rect.adjusted(7, 7, -7, -(12 if self.filmstrip else 59))
         icon = index.data(Qt.ItemDataRole.DecorationRole)
@@ -125,7 +127,7 @@ class PhotoDelegate(QStyledItemDelegate):
             painter.setPen(option.palette.text().color())
             text_rect = rect.adjusted(9, rect.height() - 52, -9, -30)
             painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, option.fontMetrics.elidedText(photo.filename, Qt.TextElideMode.ElideMiddle, text_rect.width()))
-            painter.setPen(QColor("#8fa5c0"))
+            painter.setPen(option.palette.placeholderText().color())
             painter.drawText(rect.adjusted(9, rect.height() - 29, -9, -8), Qt.AlignmentFlag.AlignLeft, f"{'★' * photo.rating}{'☆' * (5 - photo.rating)}  {'♥' if photo.favorite else ''}")
             painter.drawText(rect.adjusted(9, rect.height() - 29, -9, -8), Qt.AlignmentFlag.AlignRight, f"{photo.width}×{photo.height}")
         painter.restore()

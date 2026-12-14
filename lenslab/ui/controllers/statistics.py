@@ -23,9 +23,14 @@ class StatisticsController:
 
     def refresh_statistics(self, selected_only=False):
         w = self.window
-        photos = w.selected() if selected_only else list(w.model.photos)
+        from dataclasses import replace
+        photos = w.selected() if selected_only else None
+        filters = replace(w.filters)
         repository = w.repository
-        w.run_task("Calculating filtered library statistics…", lambda ctx: library_statistics(photos, {p.id: repository.latest_analysis(p.id) for p in photos}), w.statistics_view.set_statistics)
+        def work(ctx):
+            all_photos = photos if photos is not None else repository.query(filters)
+            return library_statistics(all_photos, repository.analysis_summary(all_photos,ctx))
+        w.run_task("Calculating filtered library statistics…", work, w.statistics_view.set_statistics)
 
 
     def export_stats(self):

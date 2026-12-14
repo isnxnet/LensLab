@@ -19,6 +19,9 @@ from lenslab.core.raw_decoder import RAW_EXTENSIONS
 from lenslab.core.workers import TaskManager
 from lenslab.editing.adjustments import Adjustments, apply_adjustments
 from lenslab.library.models import LibraryFilter
+from lenslab.library.monitor import FolderMonitor
+from lenslab.ui.views.lab_view import LabView
+from lenslab.ui.views.studio_view import StudioView
 from lenslab.library.repository import Repository
 from lenslab.library.scanner import import_paths
 from lenslab.services.analysis_service import analyze_batch, analyze_photo
@@ -40,7 +43,8 @@ from lenslab.ui.widgets.photo_model import PhotoDelegate, PhotoModel
 from lenslab.ui.widgets.viewer import ImageViewer
 
 log = logging.getLogger(__name__)
-NAVIGATION = ["Library", "Analyze", "Compare", "Edit", "Statistics", "Tools", "Settings"]
+NAVIGATION = ["Library", "Analyze", "Compare", "Edit", "Studio", "Optical Lab", "Sensor",
+              "Experiments", "Statistics", "Tools", "Settings"]
 IMAGE_FILTER = "Photographs (" + " ".join("*" + ext for ext in sorted(SUPPORTED_EXTENSIONS)) + ")"
 
 
@@ -64,12 +68,19 @@ class MainWindow(QMainWindow):
         self.preview_generation = 0
         self.edit_generation = 0
         self.query_generation = 0
+        self.catalog_page = 0
+        self.page_size = 1000
+        self.last_query = None
         self.analysis_pending = set()
         self.busy_count = 0
         self.closing = False
+        self.monitor = None
+        self.poll_timer = QTimer(self)
+        self.poll_timer.setInterval(3500)
+        self.poll_timer.timeout.connect(self.poll_folder)
         self._closing_ready = False
         self.experiment_rows = []
-        self.setWindowTitle("LensLab — Photography studio")
+        self.setWindowTitle("LensLab   /   Photography & Optical Science")
         self.resize(1500, 940)
         self.setMinimumSize(1050, 680)
         icon = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2])) / "assets/icons/lenslab.svg"
@@ -106,19 +117,24 @@ class MainWindow(QMainWindow):
         top.setObjectName("TopBar")
         bar = QHBoxLayout(top)
         bar.setContentsMargins(16, 0, 16, 0)
-        toggle = QPushButton("☰")
+        toggle = QPushButton()
+        toggle.setIcon(self.windowIcon())
         toggle.setToolTip("Show or hide library sidebar")
-        toggle.clicked.connect(lambda: self.sidebar.setVisible(not self.sidebar.isVisible()))
+        toggle.clicked.connect(self.toggle_sidebar)
         bar.addWidget(toggle)
         logo = QLabel("LensLab")
         logo.setObjectName("Brand")
         bar.addWidget(logo)
         self.nav = QTabBar()
+        self.nav.setObjectName("Navigation")
         for name in NAVIGATION:
             self.nav.addTab(name)
         self.nav.setExpanding(False)
+        self.nav.setUsesScrollButtons(True)
+        self.nav.setElideMode(Qt.TextElideMode.ElideNone)
         bar.addWidget(self.nav, 1)
-        import_button = QPushButton("＋ Import")
+        self.nav.setDrawBase(False)
+        import_button = QPushButton("+  Import")
         import_button.setObjectName("Primary")
         import_button.clicked.connect(self.import_files)
         bar.addWidget(import_button)
@@ -130,7 +146,7 @@ class MainWindow(QMainWindow):
         self.sidebar = QWidget()
         side = QVBoxLayout(self.sidebar)
         side.setContentsMargins(12, 20, 6, 10)
-        label = QLabel("WORKSPACE")
+        label = QLabel("CATALOG")
         label.setObjectName("Eyebrow")
         side.addWidget(label)
         self.library_label = QLabel(self.repository.db.path.stem)
@@ -142,7 +158,7 @@ class MainWindow(QMainWindow):
         self.sidebar_tree.setRootIsDecorated(False)
         self.sidebar_tree.itemClicked.connect(self.sidebar_clicked)
         side.addWidget(self.sidebar_tree, 1)
-        album_button = QPushButton("＋ New album")
+        album_button = QPushButton("+  New album")
         album_button.clicked.connect(self.create_album)
         side.addWidget(album_button)
         folder_button = QPushButton("Import folder…")
@@ -151,6 +167,9 @@ class MainWindow(QMainWindow):
         refresh = QPushButton("Refresh sources")
         refresh.clicked.connect(self.refresh_sources)
         side.addWidget(refresh)
+        self.watch = QPushButton("Watch folder…")
+        self.watch.clicked.connect(self.watch_folder)
+        side.addWidget(self.watch)
         privacy = QLabel("●  Offline & private\nOriginals stay where they are")
         privacy.setObjectName("Muted")
         privacy.setStyleSheet("font-size:10px;padding:15px 0 0 0")
@@ -169,7 +188,10 @@ class MainWindow(QMainWindow):
         self.statistics_view = StatisticsView()
         self.tools_view = ToolsView()
         self.settings_view = SettingsView(self.settings)
-        for page in (self.library_view, self.analyze_view, self.compare_view, self.edit_view, self.statistics_view, self.tools_view, self.settings_view):
+        self.studio = StudioView(self)
+        self.labs = [LabView(self, name) for name in NAVIGATION[5:8]]
+        for page in (self.library_view, self.analyze_view, self.compare_view, self.edit_view, self.studio, *self.labs,
+                     self.statistics_view, self.tools_view, self.settings_view):
             self.pages.addWidget(page)
         central.addWidget(self.pages, 1)
         self.filmstrip = QListView()
@@ -210,6 +232,7 @@ class MainWindow(QMainWindow):
         self.library_view.column_sort_changed.connect(self.sort_column_changed)
         self.library_view.open_photo.connect(lambda: self.nav.setCurrentIndex(1))
         self.library_view.filter_requested.connect(self.show_filters)
+        self.library_view.page_requested.connect(self.turn_page)
         self.library_view.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.library_view.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.library_view.grid.customContextMenuRequested.connect(lambda p: self.context_menu(self.library_view.grid, p))
@@ -247,10 +270,14 @@ class MainWindow(QMainWindow):
         review = self.menuBar().addMenu("Photo")
         for title, callback in (("Analyze selected", self.analyze_selected), ("Full-screen preview", self.fullscreen_preview), ("Compare selected", self.compare_selection), ("Add selected to album…", self.add_to_album), ("Remove selected from album", self.remove_from_album), ("Remove library references…", self.remove_references), ("Relink missing source…", self.relink)):
             review.addAction(title, callback)
+        workspaces = self.menuBar().addMenu("Workspace")
+        for i, name in enumerate(NAVIGATION):
+            workspaces.addAction(name, lambda checked=False, index=i: self.nav.setCurrentIndex(index))
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction("Keyboard shortcuts", self.show_shortcuts)
+        help_menu.addAction("Optical and sensor protocols", self.show_protocols)
         help_menu.addAction("Measurement limitations", self.show_limitations)
-        help_menu.addAction("About LensLab", lambda: QMessageBox.about(self, "LensLab", "LensLab 0.1.0\nPrivate photography analysis and management.\nOriginal project code: MIT. See THIRD_PARTY_NOTICES.md for dependency terms."))
+        help_menu.addAction("About LensLab", lambda: QMessageBox.about(self, "LensLab", "LensLab 0.2.0\nOffline photography and optical science.\nOriginal project code: MIT. See THIRD_PARTY_NOTICES.md for dependency terms."))
 
     def build_shortcuts(self):
         bindings = [("Ctrl+O", self.import_files), ("Ctrl+Shift+O", self.import_folder), ("Ctrl+F", self.focus_search), ("Ctrl+A", self.select_all),
@@ -269,6 +296,8 @@ class MainWindow(QMainWindow):
             self.shortcut_actions.append(action)
 
     def shortcut(self, callback, key):
+        if 4 <= self.nav.currentIndex() <= 7 and key in ("P","X","C","H","Ctrl+Z","Ctrl+Shift+Z","Left","Right","Space","Ctrl+A","0","1","2","3","4","5"):
+            return
         from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
         focus = QApplication.focusWidget()
         if key != "Ctrl+F" and isinstance(focus, (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox)):
@@ -282,6 +311,8 @@ class MainWindow(QMainWindow):
             action.setEnabled(not text_input or action.shortcut().toString() == "Ctrl+F")
 
     def active_viewer(self):
+        if 4 <= self.nav.currentIndex() <= 7:
+            return self.pages.currentWidget().viewer
         if self.nav.currentIndex() == 3:
             return self.edit_view.viewer
         if self.nav.currentIndex() == 2:
@@ -355,14 +386,32 @@ class MainWindow(QMainWindow):
             self.message("Import and select photographs in Library first.")
         return photos
 
+    def turn_page(self, delta):
+        self.catalog_page = max(0, self.catalog_page + delta)
+        self.refresh_library()
+
     def refresh_library(self):
         self.query_generation += 1
         generation = self.query_generation
         from dataclasses import replace
         repository, filters, sort, descending = self.repository, replace(self.filters), self.sort, self.sort_descending
-        def done(photos):
+        query = (repository, filters, sort, descending)
+        if query != self.last_query:
+            self.catalog_page = 0
+            self.last_query = query
+        page, size = self.catalog_page, self.page_size
+        unpaged = self.library_view.all_pages.isChecked()
+        def work(ctx):
+            total = repository.query(filters, count_only=True)
+            number = 0 if unpaged else min(page, max(0, (total-1)//size))
+            ctx.check()
+            return number, total, repository.query(filters, sort=sort, descending=descending,
+                                                   limit=None if unpaged else size, offset=number*size)
+        def done(result):
             if generation == self.query_generation and repository is self.repository:
+                self.catalog_page, total, photos = result
                 self.library_view.set_photos(photos)
+                self.library_view.show_page(self.catalog_page, total, size)
                 if self.current:
                     updated = next((p for p in photos if p.id == self.current.id), None)
                     if updated:
@@ -370,8 +419,8 @@ class MainWindow(QMainWindow):
                         self.inspector.set_photo(updated)
                     else:
                         self.clear_current()
-                self.message(f"{len(photos):,} photographs · {self.repository.db.path.name}")
-        self.tasks.submit(lambda ctx: repository.query(filters, sort=sort, descending=descending), done, self.show_error)
+                self.message(f"{total:,} photographs · {self.repository.db.path.name}")
+        self.tasks.submit(work, done, self.show_error)
 
     def refresh_albums(self):
         self.sidebar_tree.clear()
@@ -431,6 +480,45 @@ class MainWindow(QMainWindow):
         if folder:
             self.settings.import_folder = folder
             self.import_paths([Path(folder)])
+
+    def toggle_sidebar(self):
+        self.sidebar.setVisible(not self.sidebar.isVisible())
+        if self.nav.currentIndex() not in range(4, 8):
+            self.settings.sidebar_visible = self.sidebar.isVisible()
+
+    def stop_monitor(self):
+        self.poll_timer.stop()
+        self.monitor = None
+        self.watch.setText("Watch folder…")
+        self.watch.setToolTip("")
+
+    def watch_folder(self):
+        if self.monitor:
+            self.stop_monitor()
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Automatically import this folder and subfolders")
+        if folder:
+            self.monitor = FolderMonitor(folder)
+            self.watch.setText("Stop watching")
+            self.watch.setToolTip(folder)
+            self.poll_timer.start()
+            self.poll_folder()
+
+    def poll_folder(self):
+        if self.closing or self.busy_count or not self.monitor or getattr(self, "polling", False):
+            return
+        self.polling = True
+        monitor, repo = self.monitor, self.repository
+        def done(result):
+            if result and repo is self.repository and not self.closing:
+                self.refresh_library()
+                self.message(f"Watched folder · {result['imported']} imported · {len(result['errors'])} retrying")
+        def failed(error):
+            if self.monitor is monitor:
+                self.stop_monitor()
+                self.message(error)
+        self.tasks.submit(lambda ctx: monitor.poll(repo, ctx), done, failed,
+                          finished=lambda: setattr(self, "polling", False))
 
     def import_paths(self, paths):
         repository = self.repository
@@ -493,6 +581,10 @@ class MainWindow(QMainWindow):
 
     def change_page(self, index):
         self.pages.setCurrentIndex(index)
+        self.sidebar.setVisible(self.settings.sidebar_visible and index not in range(4, 8))
+        self.pixel_label.clear()
+        if index in range(4, 8):
+            self.message("Select inputs from Library or use the workspace controls.")
         self.inspector.setVisible(index in (0, 1))
         self.filmstrip.setVisible(index in (1, 3))
         if index == 0:
@@ -506,8 +598,14 @@ class MainWindow(QMainWindow):
             self.compare_selection()
         elif index == 3:
             self.render_edit()
-        elif index == 4:
+        elif index == 8:
             self.refresh_statistics(self.statistics_view.selection_only.isChecked())
+        elif index == 4:
+            self.studio.select()
+        elif index in (5, 7):
+            lab = self.pages.currentWidget()
+            if not lab.inputs and self.selected():
+                lab.from_library()
 
     def analyze_current(self):
         if not self.current or self.current.missing:
@@ -806,6 +904,10 @@ class MainWindow(QMainWindow):
             return
         try:
             self.repository = Repository(path)
+            self.stop_monitor()
+            self.studio.reset()
+            for lab in self.labs:
+                lab.reset()
             self.settings.last_library = str(path.resolve())
             self.compare_view.repository = self.repository
             self.compare_view.photos = []
@@ -835,9 +937,25 @@ class MainWindow(QMainWindow):
     def show_shortcuts(self):
         QMessageBox.information(self, "Keyboard shortcuts", "Ctrl+O  Import files\nCtrl+Shift+O  Import folder\nCtrl+F  Search\nCtrl+A  Select all\nLeft / Right  Previous / next photo\nSpace  Full-screen preview\nF  Fit image\nZ  Toggle 100%\n0–5  Set rating\nP / X  Accept / reject\nC  Compare selection\nH  Toggle histogram\nCtrl+Z / Ctrl+Shift+Z  Undo / redo edit\nCtrl+E  Export\nEscape  Exit full-screen / region selection\n\nPhoto shortcuts are suppressed while editing text.")
 
+    def show_protocols(self):
+        from PySide6.QtWidgets import QTextBrowser
+        path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2])) / "docs/PROTOCOLS.md"
+        if not path.exists():
+            self.show_error("Missing docs/PROTOCOLS.md. Reinstall the full distribution.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("LensLab   /   Measurement protocols")
+        layout = QVBoxLayout(dialog)
+        guide = QTextBrowser()
+        guide.setOpenExternalLinks(True)
+        guide.setMarkdown(path.read_text(encoding="utf-8"))
+        layout.addWidget(guide)
+        dialog.resize(810, 700)
+        dialog.exec()
+
     def show_limitations(self):
         from lenslab.services.reports import LIMITATIONS
-        QMessageBox.information(self, "Measurement limitations", LIMITATIONS + "\n\nRAW analysis uses a demosaiced sRGB rendering. It does not measure sensor-linear noise or dynamic range. Warm/cool balance is descriptive and does not recover calibrated scene temperature. Difference/SSIM require aligned images. Lens laboratory tests require controlled targets. See docs/ALGORITHMS.md for formulas and thresholds.")
+        QMessageBox.information(self, "Measurement limitations", LIMITATIONS + "\n\nAnalyze uses a demosaiced sRGB rendering. Use Sensor for controlled Bayer darks and flats. Dynamic range there is a saturation-headroom estimate. Warm/cool balance is descriptive and does not recover calibrated scene temperature. Difference/SSIM require aligned images. Lens laboratory tests require controlled targets. See docs/ALGORITHMS.md for formulas and thresholds.")
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls() and any(url.isLocalFile() for url in event.mimeData().urls()):
@@ -863,7 +981,8 @@ class MainWindow(QMainWindow):
                 self.edit_view.commit()
             self.settings.window_geometry = bytes(self.saveGeometry().toBase64()).decode()
             self.settings.panel_state = bytes(self.main_splitter.saveState().toBase64()).decode()
-            self.settings.sidebar_visible = self.sidebar.isVisible()
+            if self.nav.currentIndex() not in range(4, 8):
+                self.settings.sidebar_visible = self.sidebar.isVisible()
             self.settings.thumbnail_size = self.library_view.size_slider.value()
             self.settings.save()
         except (ValueError, OSError):

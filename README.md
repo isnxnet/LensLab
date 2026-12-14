@@ -1,12 +1,26 @@
 ![LensLab. A private desktop studio for photography. Illustrated with a lens aperture.](docs/readme-masthead.svg)
 
-[Workspaces](#workflow) · [Install](#install) · [Export](#export) · [Toolkit](#technical-reference)
+[Install](#install) · [Workspaces](#workflow) · [Camera testing guide](docs/PROTOCOLS.md) · [Validation](docs/VALIDATION.md) · [Export](#export)
 
 ## 01 / About
 
-Organize your library, measure exposure and sharpness, compare frames, and make
-non-destructive edits. Your originals stay where they are. Everything runs locally,
-with no account, API key, or network connection required at runtime.
+**LensLab 0.2** brings photography and optical measurements into one offline desktop app.
+Organize and edit a shoot, register a bracket, measure edge response, or compare darks
+and flats from a camera. Originals stay in place. The SQLite library holds your
+ratings, recipes and experiment sessions. No account or network connection is required.
+
+![Experiments showing an aperture sweep with repeated measurements and uncertainty bars](docs/screenshots/experiments.png)
+
+All screenshots show the running application with explicitly synthetic inputs.
+The curves illustrate the software and make no claims about a camera or lens.
+
+| Start here | What to supply | What you get |
+| --- | --- | --- |
+| Library → Analyze, Compare or Edit | Photographs | Review tools, display diagnostics, reversible adjustments and export |
+| Studio | One source, a focus series or an exposure bracket | RGB parade, vectorscope, alignment, correction, stacking, 16-bit copies or Radiance HDR |
+| Optical Lab | Slanted edge, texture, uniform field or checkerboard views | MTF curves, projected color shifts, field maps and calibration profiles |
+| Sensor | Repeated Bayer RAW or 16-bit monochrome dark and flat exposures | Photon transfer, temporal SNR, read floor, estimated dynamic range, dark current, PRNU and hot pixels |
+| Experiments | Repeated captures with EXIF or manual levels | Saved sweeps, standard errors, outlier flags, fitted curves, CSV, JSON and HTML |
 
 <a name="workflow"></a>
 
@@ -25,6 +39,9 @@ notes to the current photo, and group photos in virtual albums from the Photo me
 Use **Refresh sources** after moving or changing files outside the app. It discovers
 new files, flags missing originals, and recognizes byte-identical moves within known
 roots. Explicit relinking verifies SHA-256 before carrying over your organization.
+**Watch folder** imports stable files and detects removals until stopped or the
+library closes. The grid loads 1,000 results per page. Use **Show all** for selections
+across pages. Statistics and duplicate review use the complete filtered set.
 
 ### 02 · Analyze & compare
 
@@ -43,7 +60,7 @@ previews by default, with an optional full-resolution pass that uses more memory
 
 Compare up to four photos with synchronized zoom and pan, matching regions of interest,
 and a metadata and measurements table. View a single photo before and after editing.
-Split, overlay, difference, and SSIM comparisons require alignment confirmation.
+For split, overlay, difference and SSIM choose **Auto-align** or confirm alignment.
 Composite views require compatible aspect ratios. Side-by-side views preserve each
 photo’s shape.
 
@@ -63,6 +80,36 @@ or RAW previews. You choose which photos to keep or move.
 Use **Statistics** to explore filtered distributions, settings usage, storage, and
 relationships such as aperture versus detail or ISO versus noise. Export charts as
 PNG and the underlying data as CSV.
+
+### 04 · Studio
+
+![Image Studio with a synthetic landscape and RGB parade](docs/screenshots/studio.png)
+
+Select sources in Library. Choose the reference frame and operation, then **Render
+new file**. Studio processes originals independently of Edit recipes. For HDR use a
+stationary subject and vary only shutter time. Inspect the alignment in Compare.
+Use **Capture via gPhoto2** with a compatible camera and separately installed CLI,
+or watch a vendor utility's download folder. Capture hardware was unavailable for validation.
+
+### 05 · Optical Lab
+
+![Slanted-edge response in Optical Lab](docs/screenshots/optics.png)
+
+For an edge test, draw around a single tilted transition in the Source tab.
+Inspect MTF50 and MTF10 in cycles/pixel, line widths per picture height at MTF50,
+and red/blue displacement relative to green. Supply pitch for line pairs/mm.
+Measure field energy or light loss on appropriate targets. Calibrate from multiple
+checkerboard poses and reuse the saved profile in Studio.
+
+### 06 · Sensor and Experiments
+
+![Sensor workspace showing the photon transfer curve of a simulated stack](docs/screenshots/sensor.png)
+
+Add darks and flats separately, check shutter times and choose a Bayer plane.
+For a sweep, select **Experiments**, choose the independent variable and response,
+and add notes. Each run saves its inputs, digests, settings and results. Reopen
+from **Session** and export a report. Read the [protocols and limitations](docs/PROTOCOLS.md)
+before interpreting results. Measurements are exploratory and have no certification.
 
 <details>
 <summary>Viewer, settings, and keyboard shortcuts</summary>
@@ -100,7 +147,7 @@ Use 64-bit **Python 3.11 or newer**. Windows 11 with Python 3.12 is the verified
 Run these commands from the repository root.
 
 ```powershell
-py -3 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
 ```
@@ -108,6 +155,17 @@ py -3 -m venv .venv
 After setup, you can double-click `Start-LensLab.bat`. If you have a built Windows
 distribution, run `dist\LensLab\LensLab.exe` and keep its directory together.
 The packaged app runs without a separate Python installation.
+
+To reproduce the Windows build, use 64-bit Python 3.12, then run
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-lock-windows-py312.txt
+.\.venv\Scripts\python.exe -m pytest -q --cov
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
+```
+
+The build creates a directory bundle, portable ZIP and SHA-256 sidecar under
+`dist`. Extract the entire ZIP before launching. The executable is unsigned.
 
 <details>
 <summary>Launch options and macOS/Linux setup</summary>
@@ -138,6 +196,8 @@ python3 -m venv .venv
 | --- | --- |
 | Import | JPEG, PNG, TIFF, BMP, and WebP, including grayscale and transparency. RAW support for ARW, CR2, CR3, NEF, RAF, and DNG depends on LibRaw support for the camera and file. |
 | Photos | JPEG, PNG, TIFF, and WebP in 8-bit sRGB. Set quality for JPEG/WebP, resize by width, height, percentage, or maximum dimension, and add a filename suffix or text/image watermark. |
+| Studio | Float32 processing to 16-bit TIFF/PNG or a relative-radiance HDR merge. |
+| Lab sessions | HTML with plots and reproduction data, long-format CSV and JSON. |
 | Data | Metadata in JSON, CSV, or TXT. Measurements and palettes in JSON or CSV. |
 | Reports | Self-contained HTML with preview, histogram, metadata, palette, and detail map. Raster PDF with preview, histogram, measurements, notes, and limitations. |
 | Contact sheets | Multipage PDF or numbered PNG/JPEG pages. |
@@ -174,19 +234,17 @@ Clearing caches leaves source files intact.
   or mistake fine texture for noise. Confidence scores are heuristic.
 - Vignetting needs an evenly lit uniform target. Fringing is an experimental overlay.
   Use controlled aperture, ISO, or focal-length series with consistent regions of
-  interest to interpret differences. LensLab has no calibrated checkerboard distortion,
-  reliable motion-versus-defocus classification, automatic registration, or vectorscope.
-- Tagged color profiles are converted when readable. Alpha is composited over gray,
-  and floating-point or high-bit-depth input is reduced to display code values.
-  Sensor-linear RAW noise and dynamic range, wide-gamut or high-bit-depth editing,
-  and alpha-preserving export are outside the current implementation.
+  interest to interpret differences. The overlay and regional gradient measures
+  cannot identify the cause of blur or isolate lens performance.
+- Standard previews convert readable profiles and composite alpha over gray.
+  Studio assumes sRGB primaries and opaque integer TIFF/PNG. Sensor uses native
+  Bayer values or declared mono DN input. Verify linearity, clipping and offsets.
 - Editing and comparison use scaled previews. Export and Analyze ROIs use full sources.
   Sharpening and smoothing use pixel-based radii, so they can look different at export
   resolution. Compare analysis results measured at the same resolution.
-- Library rows are held in memory, while decoded images and icons are bounded.
-  Cancellation takes effect between files or stages. Filesystem watching, finding
-  moved files outside imported roots, hierarchical collections, and pagination for
-  very large libraries remain future work.
+- Show all, statistics and duplicate searches can load all matching records.
+  Full-resolution stacks and calibration can require considerable RAM. Cancellation
+  takes effect between files or stages. A native decode can take time to finish.
 
 </details>
 
@@ -220,6 +278,6 @@ If another connection is active, retain the SQLite WAL files.
 
 ---
 
-LensLab is distributed under the [MIT license](LICENSE). Dependencies retain their
-own terms, including Qt and LibRaw LGPL obligations. The repository includes the
-[original README](docs/ORIGINAL_README.md) for reference.
+LensLab code is distributed under the [MIT license](LICENSE). Dependencies retain
+their own terms, including Qt and LibRaw LGPL obligations. See the
+[third-party notices](THIRD_PARTY_NOTICES.md).

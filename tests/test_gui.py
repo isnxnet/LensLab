@@ -40,15 +40,59 @@ def window(qtbot, repository, imported, monkeypatch, qapp):
     assert errors == []
 
 
-def test_native_window_and_seven_workspaces(qtbot, window):
-    assert window.nav.count() == 7
+def test_native_window_and_all_workspaces(qtbot, window):
+    assert window.nav.count() == 11
     assert window.inspector.metadata["camera"] == "Test Camera"
-    for index in range(7):
+    for index in range(window.nav.count()):
         window.nav.setCurrentIndex(index)
         settle(qtbot, window)
         assert window.pages.currentIndex() == index
     assert window.statistics_view.statistics["total"] == 1
     assert window.current_analysis is not None
+
+
+def test_laboratory_session_cycle(qtbot, window, tmp_path, monkeypatch):
+    import cv2
+    for index in (5, 6, 7):
+        window.nav.setCurrentIndex(index)
+        lab = window.pages.currentWidget()
+        if index == 5:
+            lab.test.setCurrentIndex(1)
+            lab.set_roi((.05,.05,.95,.95))
+        if index == 6:
+            entries = []
+            for i in range(4):
+                path = tmp_path/f"linear{i}.png"
+                a = np.full((64,64), 256+100*(i//2)+i, np.uint16)
+                cv2.imwrite(str(path),a)
+                entries.append(dict(path=str(path), seconds=1, role="dark" if i<2 else "flat"))
+            lab.channel.setCurrentText("Mono")
+            lab.set_inputs(entries)
+            monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getDouble", lambda *a: (.005, True))
+            lab.files.selectAll()
+            lab.set_level()
+            assert all(float(frame["seconds"])==.005 for frame in lab.inputs)
+        lab.name.setText("run one")
+        lab.start()
+        settle(qtbot, window)
+        assert lab.record["name"]=="run one"
+        assert lab.metrics.rowCount() and lab.chart.selector.count()
+        lab.notes.setPlainText("independent repeats")
+        lab.save_notes()
+        key = lab.key
+        lab.reset()
+        lab.reset(key)
+        settle(qtbot, window)
+        assert lab.notes.toPlainText()=="independent repeats"
+        for i in range(lab.chart.selector.count()):
+            lab.chart.selector.setCurrentIndex(i)
+        lab.start()
+        settle(qtbot, window)
+        assert lab.key != key
+    window.nav.setCurrentIndex(4)
+    settle(qtbot,window)
+    window.studio.plot.selector.setCurrentIndex(1)
+    assert window.studio.plot.selector.currentText()=="Vectorscope"
 
 
 def test_library_selection_rating_flags_and_search(qtbot, window):
@@ -159,6 +203,10 @@ def test_comparison_sync_composites_and_corresponding_roi(qtbot, window, importe
     comparison.mode.setCurrentText("Difference")
     settle(qtbot, window)
     assert not comparison.viewers[0].rgb.any()
+    assert "SSIM 1.0000" in comparison.message.text()
+    comparison.auto.setChecked(True)
+    settle(qtbot, window)
+    assert "automatic alignment" in comparison.message.text()
     assert "SSIM 1.0000" in comparison.message.text()
     comparison.mode.setCurrentText("Side by side")
     settle(qtbot, window)

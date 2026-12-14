@@ -43,18 +43,30 @@ def import_paths(repository: Repository, paths: list[Path], context, recursive: 
     for root in paths:
         if root.is_dir():
             repository.add_root(root)
+    # One lightweight read for bulk refreshes, avoiding a connection and full
+    # EXIF decode per unchanged file.
+    bulk = len(paths) > 50 or any(p.is_dir() for p in paths)
+    if bulk:
+        with repository.db.connect() as db:
+            known = {row["path"]:row for row in db.execute("SELECT id,path,size,mtime_ns,missing FROM photos")}
     for index, path in enumerate(discover(paths, recursive, context), start=1):
-        context.progress(index, 0, f"Importing {path.name}")
+        if index <= 10 or index % 20 == 0:
+            context.progress(index, 0, f"Importing {path.name}")
         try:
             stat = path.stat()
-            existing = repository.by_path(path)
-            if existing and existing.size == stat.st_size and existing.mtime_ns == stat.st_mtime_ns:
-                if existing.missing:
-                    repository.update([existing.id], missing=False)
+            existing = known.get(str(path.resolve())) if bulk else repository.by_path(path)
+            if existing and not bulk:
+                existing = vars(existing)
+            if existing and existing["size"] == stat.st_size and existing["mtime_ns"] == stat.st_mtime_ns:
+                if existing["missing"]:
+                    repository.update([existing["id"]], missing=False)
                 result["unchanged"] += 1
                 continue
             loaded = load_image(path, 360, raw_preview=True)
             digest = file_hash(path, context)
+            after = path.stat()
+            if (after.st_size, after.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
+                raise ValueError("File changed while importing. Retry after writing finishes.")
             if existing is None and repository.relocate_match(path, digest) is not None:
                 result["relocated"] += 1
             repository.upsert(path, loaded.metadata, digest, str(imagehash.phash(Image.fromarray(loaded.rgb))))

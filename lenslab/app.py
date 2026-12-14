@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("LensLab")
     app.setOrganizationName("LensLab")
-    app.setApplicationVersion("0.1.0")
+    app.setApplicationVersion("0.2.0")
     handler = RotatingFileHandler(data_dir() / "lenslab.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[handler], format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True)
     settings = Settings.load()
@@ -54,7 +54,23 @@ def main(argv: list[str] | None = None) -> int:
                 QTimer.singleShot(100, smoke_step)
             elif window.current and window.current_analysis is None:
                 QTimer.singleShot(100, smoke_step)
+            elif window.current and not smoke_status.get("studio"):
+                smoke_status["studio"] = True
+                window.nav.setCurrentIndex(4)
+                QTimer.singleShot(120, smoke_step)
+            elif window.current and not smoke_status.get("scopes"):
+                if window.studio.plot.selector.count() != 2:
+                    logging.error("Studio scope generation failed")
+                    smoke_status["code"] = 1
+                    window.close()
+                    return
+                window.studio.plot.selector.setCurrentIndex(1)
+                smoke_status["scopes"] = True
+                logging.info("Studio scopes loaded")
+                QTimer.singleShot(100, smoke_step)
             else:
+                if args.paths and not window.model.rowCount():
+                    smoke_status["code"] = 1
                 logging.info("Smoke verification complete: %s photos; analysis=%s", window.model.rowCount(), bool(window.current_analysis))
                 window.close()
         QTimer.singleShot(500, smoke_step)

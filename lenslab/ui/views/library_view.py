@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QItemSelectionModel, QSize, Qt, Signal
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSize, Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton, QSlider, QStackedWidget, QTableView, QVBoxLayout, QWidget
 
 from lenslab.ui.widgets.photo_model import PHOTO_ROLE, PhotoDelegate, PhotoModel
@@ -14,6 +14,7 @@ class LibraryView(QWidget):
     column_sort_changed = Signal(str, bool)
     open_photo = Signal()
     filter_requested = Signal()
+    page_requested = Signal(int)
 
     def __init__(self, model: PhotoModel, size: int, parent=None):
         super().__init__(parent)
@@ -53,6 +54,8 @@ class LibraryView(QWidget):
         self.grid.setResizeMode(QListView.ResizeMode.Adjust)
         self.grid.setMovement(QListView.Movement.Static)
         self.grid.setUniformItemSizes(True)
+        self.grid.setLayoutMode(QListView.LayoutMode.Batched)
+        self.grid.setBatchSize(300)
         self.delegate = PhotoDelegate(size, self.grid)
         self.grid.setItemDelegate(self.delegate)
         self.grid.setModel(model)
@@ -93,6 +96,24 @@ class LibraryView(QWidget):
         self.selection_label.setObjectName("Muted")
         bottom.addWidget(self.selection_label)
         bottom.addStretch()
+        self.pagination = QWidget()
+        pages = QHBoxLayout(self.pagination)
+        pages.setContentsMargins(0,0,0,0)
+        self.previous = QPushButton("Previous")
+        self.next_page = QPushButton("Next")
+        self.all_pages = QPushButton("Show all")
+        self.all_pages.setCheckable(True)
+        self.all_pages.toggled.connect(lambda _: self.page_requested.emit(0))
+        self.previous.clicked.connect(lambda: self.page_requested.emit(-1))
+        self.next_page.clicked.connect(lambda: self.page_requested.emit(1))
+        self.page_label = QLabel()
+        pages.addWidget(self.previous)
+        pages.addWidget(self.page_label)
+        pages.addWidget(self.next_page)
+        pages.addWidget(self.all_pages)
+        self.pagination.hide()
+        bottom.addWidget(self.pagination)
+        bottom.addStretch()
         bottom.addWidget(QLabel("Thumbnail size"))
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(80, 360)
@@ -105,6 +126,18 @@ class LibraryView(QWidget):
     def set_thumbnail_size(self, value):
         self.delegate.size = value
         self.grid.doItemsLayout()
+
+    def show_page(self, page, total, size):
+        pages = (total+size-1)//size
+        self.pagination.setVisible(pages > 1)
+        show_all = self.all_pages.isChecked()
+        self.page_label.setText("All" if show_all else f"{page+1} / {pages}")
+        self.all_pages.setText("Page results" if show_all else "Show all")
+        self.previous.setVisible(not show_all)
+        self.next_page.setVisible(not show_all)
+        self.count.setText(f"{total:,} photographs")
+        self.previous.setEnabled(page > 0)
+        self.next_page.setEnabled(page+1 < pages)
 
     def sort_column(self, section):
         keys = ("filename", "captured", "camera", "lens", "iso", "aperture", "shutter", "focal_length", "resolution", "size", "quality", "rating")
@@ -122,11 +155,13 @@ class LibraryView(QWidget):
         self.model.set_photos(photos)
         self.count.setText(f"{len(photos):,} photographs")
         self.empty.setVisible(not photos)
+        selection = QItemSelection()
         for row, photo in enumerate(photos):
             if photo.id in selected_ids:
-                self.selection.select(self.model.index(row, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+                selection.select(self.model.index(row, 0), self.model.index(row, self.model.columnCount()-1))
             if previous and photo.id == previous.id:
                 self.selection.setCurrentIndex(self.model.index(row, 0), QItemSelectionModel.SelectionFlag.NoUpdate)
+        self.selection.select(selection, QItemSelectionModel.SelectionFlag.Select)
 
     def select_row(self, row: int):
         if 0 <= row < self.model.rowCount():

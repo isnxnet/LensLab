@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QL
 
 from lenslab.analysis.pipeline import analyze_array
 from lenslab.analysis.similarity import composite, ssim
+from lenslab.services.imaging import register
 from lenslab.core.image_loader import load_image
 from lenslab.core.metadata import human_value
 from lenslab.editing.adjustments import Adjustments, apply_adjustments
@@ -40,6 +41,10 @@ class CompareView(QWidget):
         self.aligned = QCheckBox("Images are aligned")
         self.aligned.setToolTip("Confirm the same framing and subject alignment before using differences or SSIM.")
         controls.addWidget(self.aligned)
+        self.auto = QCheckBox("Auto-align")
+        self.auto.setToolTip("Register the first two previews for split, difference or overlay. Inspect the overlap before interpreting SSIM.")
+        controls.addWidget(self.auto)
+        self.registered = None
         self.amount = QSlider(Qt.Orientation.Horizontal)
         self.amount.setRange(0, 100)
         self.amount.setValue(50)
@@ -86,6 +91,7 @@ class CompareView(QWidget):
         self.timer.timeout.connect(self.render_mode)
         self.mode.currentIndexChanged.connect(self.render_mode)
         self.aligned.toggled.connect(self.render_mode)
+        self.auto.toggled.connect(self.render_mode)
         self.amount.valueChanged.connect(lambda: self.timer.start())
         self.show_frames(2)
 
@@ -98,6 +104,8 @@ class CompareView(QWidget):
         generation = self.generation
         self.photos = photos[:4]
         self.loaded = []
+        self.registered = None
+        self.aligned.setChecked(False)
         self.message.setText("Loading comparison previews…")
         def work(ctx):
             loaded, analyses, recipes = [], [], []
@@ -133,18 +141,35 @@ class CompareView(QWidget):
             count = 2
         if mode in ("Split", "Overlay", "Difference"):
             self.show_frames(1)
-            if len(self.loaded) < 2 or not self.aligned.isChecked():
-                self.message.setText("Select at least two photos and confirm they are aligned to use a composite or SSIM.")
+            auto = self.auto.isChecked()
+            if len(self.loaded) < 2 or not (auto or self.aligned.isChecked()):
+                self.message.setText("Select two photos and choose Auto-align or confirm alignment for composites and SSIM.")
                 return
             a, b, amount = self.loaded[0].rgb, self.loaded[1].rgb, self.amount.value() / 100
+            cached = self.registered
             def work(ctx):
-                return composite(a, b, mode, amount), ssim(a, b)
+                if auto:
+                    pair = cached if cached is not None else register(a, b)
+                    target, valid = pair
+                    # Score a central fully covered rectangle, excluding warp borders.
+                    h, w = valid.shape
+                    for pct in range(0, 31, 2):
+                        y, x = int(h*pct/100), int(w*pct/100)
+                        area = (slice(y,h-y), slice(x,w-x))
+                        if valid[area].all():
+                            return composite(a, target, mode, amount), ssim(a[area],target[area]), pair, pct
+                    raise ValueError("Too little central overlap for SSIM.")
+                return composite(a, b, mode, amount), ssim(a, b), None, 0
             def done(result):
                 if generation != self.generation:
                     return
                 self.viewers[0].set_image(result[0], preserve=True)
                 self.labels[0].setText(f"{mode}: {self.photos[0].filename} / {self.photos[1].filename}")
-                self.message.setText(f"SSIM {result[1]:.4f} · assumes aligned scenes; dimensions are matched for this measurement.")
+                if auto:
+                    self.registered = result[2]
+                    self.message.setText(f"SSIM {result[1]:.4f} · automatic alignment · {result[3]}% inset per edge for scoring. Inspect the overlap.")
+                else:
+                    self.message.setText(f"SSIM {result[1]:.4f} · assumes aligned scenes; dimensions are matched for this measurement.")
             self.tasks.submit(work, done, self.error.emit)
             return
         self.show_frames(count)
@@ -170,6 +195,7 @@ class CompareView(QWidget):
         def done(loaded):
             if generation == self.generation:
                 self.loaded[index] = loaded
+                self.registered = None
                 self.viewers[index].set_image(loaded.rgb, loaded.original_size, preserve=True)
         self.tasks.submit(lambda ctx: load_image(photo.path, raw_preview=False), done, self.error.emit)
 

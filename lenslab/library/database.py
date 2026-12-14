@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS photos (
 CREATE INDEX IF NOT EXISTS photos_sha ON photos(sha256);
 CREATE INDEX IF NOT EXISTS photos_rating ON photos(rating);
 CREATE INDEX IF NOT EXISTS photos_filename ON photos(filename);
+CREATE INDEX IF NOT EXISTS photos_display_order ON photos(filename COLLATE NOCASE, id);
+CREATE TABLE IF NOT EXISTS measurements (
+ id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
+ notes TEXT NOT NULL, snapshot TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS roots (path TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS albums (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS album_photos (

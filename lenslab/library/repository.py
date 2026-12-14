@@ -30,7 +30,8 @@ class Repository:
             row = db.execute("SELECT * FROM photos WHERE path=?", (str(path.resolve()),)).fetchone()
             return _photo(row) if row else None
 
-    def query(self, filters: LibraryFilter | None = None, *, sort: str = "filename", descending: bool = False) -> list[Photo]:
+    def query(self, filters: LibraryFilter | None = None, *, sort: str = "filename", descending: bool = False,
+              limit: int | None = None, offset: int = 0, count_only: bool = False) -> list[Photo] | int:
         f = filters or LibraryFilter()
         clauses, values = [], []
         def add(sql, *args):
@@ -70,10 +71,31 @@ class Repository:
             sort_columns[key] = f"CAST(json_extract(metadata, '$.{key}') AS REAL)"
         if sort not in sort_columns:
             raise ValueError("Unknown sort column.")
-        sql = "SELECT * FROM photos" + (" WHERE " + " AND ".join(clauses) if clauses else "")
+        where = (" WHERE " + " AND ".join(clauses) if clauses else "")
+        if count_only:
+            with self.db.connect() as db:
+                return db.execute("SELECT COUNT(*) FROM photos"+where, values).fetchone()[0]
+        sql = "SELECT * FROM photos" + where
         sql += f" ORDER BY {sort_columns[sort]} {'DESC' if descending else 'ASC'}, id"
+        if limit is not None:
+            sql += " LIMIT ? OFFSET ?"
+            values.extend([limit, offset])
         with self.db.connect() as db:
             return [_photo(row) for row in db.execute(sql, values)]
+
+    def analysis_summary(self, photos, ctx):
+        """Read only plotted metrics without opening a connection per photo."""
+        result = {}
+        with self.db.connect() as db:
+            for start in range(0, len(photos), 500):
+                ctx.check()
+                ids = [p.id for p in photos[start:start+500]]
+                placeholders = ",".join("?" for _ in ids)
+                for key, detail, noise in db.execute(f"""SELECT photo_id,
+                        json_extract(result,'$.sharpness.laplacian'), json_extract(result,'$.noise.luminance_sigma')
+                        FROM analyses WHERE photo_id IN ({placeholders}) ORDER BY created""", ids):
+                    result[key] = {"sharpness":{"laplacian":detail}, "noise":{"luminance_sigma":noise}}
+        return result
 
     def upsert(self, path: Path, metadata: dict, sha256: str = "", phash: str = "") -> int:
         path = path.resolve()
@@ -113,12 +135,34 @@ class Repository:
             return [Path(row[0]) for row in db.execute("SELECT path FROM roots ORDER BY path")]
 
     def refresh_missing(self) -> int:
-        photos = self.query()
-        missing_ids = [p.id for p in photos if not Path(p.path).is_file()]
-        present_ids = [p.id for p in photos if Path(p.path).is_file()]
-        self.update(missing_ids, missing=True)
-        self.update(present_ids, missing=False)
-        return len(missing_ids)
+        with self.db.connect() as db:
+            changes, count = [], 0
+            for row in db.execute("SELECT id,path,missing FROM photos"):
+                missing = not Path(row["path"]).is_file()
+                count += missing
+                if missing != row["missing"]:
+                    changes.append((missing, row["id"], row["path"]))
+            db.executemany("UPDATE photos SET missing=? WHERE id=? AND path=?", changes)
+            return count
+
+    def save_measurement(self, record, name, notes):
+        with self.db.connect() as db:
+            return db.execute("INSERT INTO measurements(kind,name,notes,snapshot) VALUES(?,?,?,?)",
+                (record["kind"], name, notes, json.dumps(record, allow_nan=False))).lastrowid
+
+    def measurements(self, kind):
+        with self.db.connect() as db:
+            return [tuple(r) for r in db.execute(
+                "SELECT id,name FROM measurements WHERE kind=? ORDER BY id DESC", (kind,))]
+
+    def measurement(self, key):
+        with self.db.connect() as db:
+            row = db.execute("SELECT name,notes,snapshot FROM measurements WHERE id=?", (key,)).fetchone()
+            return dict(json.loads(row["snapshot"]), name=row["name"], notes=row["notes"])
+
+    def annotate(self, key, name, notes):
+        with self.db.connect() as db:
+            db.execute("UPDATE measurements SET name=?,notes=? WHERE id=?", (name, notes, key))
 
     def relocate_match(self, path: Path, sha256: str) -> int | None:
         if not sha256:

@@ -61,7 +61,7 @@ class SettingsView(QWidget):
         storage.addRow(raw)
         self.controls["raw_preview"] = raw
         self.add_spin(storage, "export_quality", "Default JPEG / WebP quality", 1, 100)
-        text = QLabel("Analysis settings invalidate cached measurements. Full RAW analysis always decodes a display-referred render. Export uses 8-bit sRGB. No photographs or metadata leave this computer.")
+        text = QLabel("Changing analysis settings clears cached photo measurements. Analyze uses rendered RGB and Edit exports 8-bit sRGB. Use Studio for 16-bit output and Sensor for Bayer measurements. Saved lab sessions are kept.")
         text.setObjectName("Muted")
         text.setWordWrap(True)
         groups.addWidget(text)
